@@ -187,13 +187,16 @@ export const UserManagementView: React.FC = () => {
 
   const handleOpenAddModal = () => {
     const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
+    const isUuid = (val?: string) =>
+      Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+    setAddModalError(null);
     setNewPin(randomPin);
     setNewFullName('');
     setNewPhone('+251 9');
     setNewUsername('');
     setNewEmail('');
     setNewRole('CASHIER');
-    setNewBranchCode(currentUser?.branchId || branches[0]?.id || '');
+    setNewBranchCode(isUuid(currentUser?.branchId) ? currentUser!.branchId : branches[0]?.id || '');
     setNewInitialPass('Gebeya@2026');
     setForcePassChange(false);
     setIsAddModalOpen(true);
@@ -208,6 +211,8 @@ export const UserManagementView: React.FC = () => {
 
   // Modals & Drawer State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [addModalError, setAddModalError] = useState<string | null>(null);
+  const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isResetPassModalOpen, setIsResetPassModalOpen] = useState(false);
   const [isResetPinModalOpen, setIsResetPinModalOpen] = useState(false);
@@ -423,8 +428,19 @@ export const UserManagementView: React.FC = () => {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setAddModalError(null);
+    setIsSubmittingCreate(true);
 
     const usernameFinal = (newUsername.trim() || newFullName.toLowerCase().replace(/\s+/g, '.')).toLowerCase();
+    const isUuid = (val?: string) =>
+      Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+    const resolvedBranchId = isUuid(newBranchCode)
+      ? newBranchCode
+      : isUuid(currentUser?.branchId)
+      ? currentUser!.branchId
+      : isUuid(branches[0]?.id)
+      ? branches[0].id
+      : undefined;
 
     try {
       const token = localStorage.getItem('gebeyaos_access_token');
@@ -440,7 +456,7 @@ export const UserManagementView: React.FC = () => {
           phone: newPhone.trim(),
           email: newEmail.trim() || undefined,
           role: newRole,
-          branchId: newBranchCode || currentUser?.branchId || undefined,
+          branchId: resolvedBranchId,
           initialPassword: newInitialPass,
           pin: newPin,
           forcePasswordChange: forcePassChange,
@@ -448,15 +464,20 @@ export const UserManagementView: React.FC = () => {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || 'Failed to create user');
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+        throw new Error(msg || 'Failed to create user');
       }
 
       const created = await res.json();
       setUsers((prev) => [created, ...prev]);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create staff user');
+      const msg = err.message || 'Failed to create staff user';
+      setAddModalError(msg);
+      setErrorMsg(msg);
       return;
+    } finally {
+      setIsSubmittingCreate(false);
     }
 
     const createdPin = newPin;
@@ -938,7 +959,7 @@ export const UserManagementView: React.FC = () => {
   };
 
   return (
-    <div className="page-container select-none h-full flex flex-col overflow-hidden relative p-4 sm:p-6 bg-page">
+    <div className="page-container select-none min-h-full md:h-full flex flex-col md:overflow-hidden relative p-4 sm:p-6 bg-page">
       {/* ─── 1. Header Toolbar ─── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-border-subtle shrink-0">
         <div>
@@ -1034,7 +1055,7 @@ export const UserManagementView: React.FC = () => {
 
       {/* ─── TAB 1: STAFF DIRECTORY ─── */}
       {activeTab === 'staff' && (
-        <div className="flex-1 flex flex-col overflow-hidden pt-3 gap-3">
+        <div className="flex-1 flex flex-col md:overflow-hidden pt-3 gap-3">
           {/* Quick Metrics Ribbon */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
             <div className="bg-surface p-3.5 rounded-2xl border border-border-subtle shadow-soft flex items-center gap-3">
@@ -1151,9 +1172,131 @@ export const UserManagementView: React.FC = () => {
             </span>
           </div>
 
-          {/* Users Table */}
-          <div className="bg-surface rounded-2xl border border-border-subtle shadow-soft overflow-hidden flex-1 flex flex-col min-h-0">
-            <div className="overflow-x-auto flex-1">
+          {/* Users Table / Mobile Cards */}
+          <div className="bg-surface rounded-2xl border border-border-subtle shadow-soft overflow-hidden md:flex-1 flex flex-col md:min-h-0">
+            {/* Mobile Staff Cards */}
+            <div className="md:hidden divide-y divide-border-subtle">
+              {filteredUsers.length === 0 ? (
+                <div className="text-center py-12 px-4 text-sm text-text-muted">
+                  {loadingUsers ? t('common.loading') : t('staff.noStaffMatch')}
+                </div>
+              ) : (
+                filteredUsers.map((user) => {
+                  const isOwner = user.role === 'OWNER';
+                  const isLocked = user.lockedUntil && new Date(user.lockedUntil) > new Date();
+                  const isLastOwner = isOwner && user.isActive && activeOwnersCount <= 1;
+
+                  return (
+                    <div
+                      key={user.id}
+                      onClick={() => setDrawerUser(user)}
+                      className={`p-3.5 transition-colors active:bg-surface-2/60 ${
+                        !user.isActive ? 'opacity-65 bg-surface-2/30' : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary font-extrabold flex items-center justify-center text-xs border border-primary/20 shrink-0">
+                            {user.fullName.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-text-main flex items-center gap-1.5 truncate">
+                              <span className="truncate">{user.fullName}</span>
+                              {isLastOwner && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                                  {t('staff.soleOwner')}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-text-muted font-mono truncate">
+                              @{user.username} • {user.phone}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border inline-flex items-center gap-1 shrink-0 ${getRoleBadgeClass(
+                            user.role,
+                          )}`}
+                        >
+                          <ShieldCheck size={11} />
+                          {user.role}
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between gap-2 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-2 text-[11px] text-text-muted">
+                          <span className="font-mono font-bold text-text-main">{user.branchCode || 'BOLE-01'}</span>
+                          <span>•</span>
+                          {isLocked ? (
+                            <span className="inline-flex items-center gap-1 font-bold text-amber-500">
+                              <Lock size={10} /> {t('staff.lockedOut')}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(user)}
+                              disabled={isLastOwner && user.isActive}
+                              className={`font-bold px-2 py-0.5 rounded-lg inline-flex items-center gap-1 cursor-pointer ${
+                                user.isActive
+                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                  : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                              } ${isLastOwner ? 'opacity-75 cursor-not-allowed' : ''}`}
+                            >
+                              <Power size={10} />
+                              {user.isActive ? t('staff.active') : t('staff.inactive')}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(user)}
+                            className="p-1.5 rounded-lg bg-surface-2 text-text-muted hover:text-text-main cursor-pointer"
+                            title={t('staff.editStaffTooltip')}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenResetPin(user)}
+                            className="p-1.5 rounded-lg bg-surface-2 text-text-muted hover:text-text-main cursor-pointer"
+                            title={t('staff.resetPinTooltip')}
+                          >
+                            <KeyRound size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedUserForModal(user);
+                              setResetPassValue('Gebeya@2026');
+                              setIsResetPassModalOpen(true);
+                            }}
+                            className="p-1.5 rounded-lg bg-surface-2 text-text-muted hover:text-text-main cursor-pointer"
+                            title={t('staff.resetPassTooltip')}
+                          >
+                            <Lock size={13} />
+                          </button>
+                          {!isLastOwner && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(user)}
+                              className="p-1.5 rounded-lg bg-surface-2 text-text-muted hover:text-rose-500 cursor-pointer"
+                              title={t('staff.deleteStaffTooltip')}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto flex-1">
               <table className="data-table text-xs w-full">
                 <thead>
                   <tr className="border-b border-border-subtle bg-surface-2/60 text-left">
@@ -1354,8 +1497,8 @@ export const UserManagementView: React.FC = () => {
 
       {/* ─── TAB 2: ROLES & PERMISSION MATRIX ─── */}
       {activeTab === 'roles' && (
-        <div className="flex-1 flex flex-col overflow-hidden pt-3 gap-3">
-          <div className="flex items-center justify-between gap-3 shrink-0 bg-surface p-3.5 rounded-2xl border border-border-subtle shadow-soft">
+        <div className="flex-1 flex flex-col md:overflow-hidden pt-3 gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 bg-surface p-3.5 rounded-2xl border border-border-subtle shadow-soft">
             <div>
               <h2 className="text-sm font-bold text-text-main flex items-center gap-2">
                 <ShieldCheck size={16} className="text-primary" />
@@ -1375,7 +1518,7 @@ export const UserManagementView: React.FC = () => {
             </button>
           </div>
 
-          <div className="bg-surface rounded-2xl border border-border-subtle shadow-soft overflow-hidden flex-1 flex flex-col min-h-0">
+          <div className="bg-surface rounded-2xl border border-border-subtle shadow-soft overflow-hidden md:flex-1 flex flex-col md:min-h-0">
             <div className="overflow-auto flex-1">
               <table className="data-table text-xs w-full">
                 <thead>
@@ -1476,7 +1619,7 @@ export const UserManagementView: React.FC = () => {
 
       {/* ─── TAB 3: IMMUTABLE AUDIT TRAIL ─── */}
       {activeTab === 'audit' && (
-        <div className="flex-1 flex flex-col overflow-hidden pt-3 gap-3">
+        <div className="flex-1 flex flex-col md:overflow-hidden pt-3 gap-3">
           {/* Audit Header & Filter Ribbon */}
           <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 bg-surface p-3.5 rounded-2xl border border-border-subtle shadow-soft">
             <div className="flex items-center gap-2">
@@ -1575,7 +1718,7 @@ export const UserManagementView: React.FC = () => {
           </div>
 
           {/* Audit Logs Table */}
-          <div className="bg-surface rounded-2xl border border-border-subtle shadow-soft overflow-hidden flex-1 flex flex-col min-h-0">
+          <div className="bg-surface rounded-2xl border border-border-subtle shadow-soft overflow-hidden md:flex-1 flex flex-col md:min-h-0">
             <div className="overflow-x-auto flex-1">
               <table className="data-table text-xs w-full">
                 <thead>
@@ -1947,10 +2090,10 @@ export const UserManagementView: React.FC = () => {
       {/* ─── 5. ADD STAFF MODAL (< 1 MINUTE UX) ─── */}
       {isAddModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={(e) => e.target === e.currentTarget && setIsAddModalOpen(false)}
         >
-          <div className="bg-surface border border-border-subtle rounded-3xl w-full max-w-lg p-6 shadow-modal max-h-[90vh] overflow-y-auto">
+          <div className="bg-surface border border-border-subtle rounded-3xl w-full max-w-lg p-4 sm:p-6 shadow-modal max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
               <div>
                 <h2 className="text-base font-bold text-text-main flex items-center gap-2">
@@ -1969,6 +2112,13 @@ export const UserManagementView: React.FC = () => {
                 <X size={18} />
               </button>
             </div>
+
+            {addModalError && (
+              <div className="mt-3 flex items-center gap-2 text-xs py-2.5 px-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                <AlertOctagon size={15} className="text-rose-500 shrink-0" />
+                <span className="font-semibold">{addModalError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleCreateUser} className="flex flex-col gap-3.5 mt-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2128,9 +2278,10 @@ export const UserManagementView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex-1 cursor-pointer shadow-soft transition-colors"
+                  disabled={isSubmittingCreate}
+                  className="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-60 text-white text-xs font-bold flex-1 cursor-pointer shadow-soft transition-colors"
                 >
-                  {t('staff.provisionStaffBtn')}
+                  {isSubmittingCreate ? t('common.saving') || 'Saving...' : t('staff.provisionStaffBtn')}
                 </button>
               </div>
             </form>
