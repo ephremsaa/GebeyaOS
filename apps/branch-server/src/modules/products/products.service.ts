@@ -496,6 +496,7 @@ export class ProductsService {
    * Retrieves categories for dropdowns and category management.
    */
   async getCategories(): Promise<any[]> {
+    const tenantId = this.getTenantId();
     const res = await this.db.query(
       `SELECT c.id, c.code, c.name_en, c.name_am, c.is_active,
               COUNT(p.id)::int AS product_count
@@ -504,6 +505,8 @@ export class ProductsService {
        WHERE c.is_active = TRUE
        GROUP BY c.id, c.code, c.name_en, c.name_am, c.is_active
        ORDER BY c.name_en ASC`,
+      [],
+      tenantId,
     );
     return res.rows;
   }
@@ -705,17 +708,42 @@ export class ProductsService {
   async createCategory(dto: CreateCategoryDto): Promise<any> {
     const id = generateUuidV7();
     const tenantId = this.getTenantId();
-    const code = dto.code.trim().toUpperCase();
+    const code = dto.code.trim().toUpperCase().slice(0, 32);
+    const nameEn = dto.name_en.trim().slice(0, 128);
+    const nameAm = dto.name_am?.trim().slice(0, 128) || null;
+
     try {
+      const existing = await this.db.query<{ id: string; is_active: boolean }>(
+        `SELECT id, is_active FROM categories WHERE tenant_id = $1 AND code = $2 LIMIT 1`,
+        [tenantId, code],
+        tenantId,
+      );
+      if (existing.rows.length > 0) {
+        if (!existing.rows[0].is_active) {
+          const reactivated = await this.db.query(
+            `UPDATE categories
+             SET is_active = TRUE, name_en = $2, name_am = COALESCE($3, name_am), updated_at = clock_timestamp()
+             WHERE id = $1
+             RETURNING *`,
+            [existing.rows[0].id, nameEn, nameAm],
+            tenantId,
+          );
+          return reactivated.rows[0];
+        }
+        throw new ConflictException(`Category with code '${code}' already exists.`);
+      }
+
       const res = await this.db.query(
         `INSERT INTO categories (id, code, name_en, name_am, parent_id, is_active, tenant_id)
          VALUES ($1, $2, $3, $4, $5, TRUE, $6)
          RETURNING *`,
-        [id, code, dto.name_en.trim(), dto.name_am?.trim() || null, dto.parent_id || null, tenantId],
+        [id, code, nameEn, nameAm, dto.parent_id || null, tenantId],
+        tenantId,
       );
 
       return res.rows[0];
     } catch (err: any) {
+      if (err instanceof ConflictException) throw err;
       if (err.code === '23505') {
         throw new ConflictException(`Category with code '${code}' already exists.`);
       }
@@ -727,39 +755,50 @@ export class ProductsService {
    * Updates an existing category (rename, code update).
    */
   async updateCategory(id: string, dto: UpdateCategoryDto): Promise<any> {
+    const tenantId = this.getTenantId();
     const fields: string[] = [];
     const params: any[] = [id];
     let idx = 2;
     if (dto.name_en !== undefined) {
       fields.push(`name_en = $${idx++}`);
-      params.push(dto.name_en.trim());
+      params.push(dto.name_en.trim().slice(0, 128));
     }
     if (dto.name_am !== undefined) {
       fields.push(`name_am = $${idx++}`);
-      params.push(dto.name_am.trim() || null);
+      params.push(dto.name_am.trim().slice(0, 128) || null);
     }
     if (dto.code !== undefined) {
       fields.push(`code = $${idx++}`);
-      params.push(dto.code.trim().toUpperCase());
+      params.push(dto.code.trim().toUpperCase().slice(0, 32));
     }
     if (fields.length === 0) {
-      const res = await this.db.query('SELECT * FROM categories WHERE id = $1', [id]);
+      const res = await this.db.query('SELECT * FROM categories WHERE id = $1', [id], tenantId);
       return res.rows[0];
     }
-    const res = await this.db.query(
-      `UPDATE categories SET ${fields.join(', ')}, updated_at = clock_timestamp() WHERE id = $1 RETURNING *`,
-      params,
-    );
-    return res.rows[0];
+    try {
+      const res = await this.db.query(
+        `UPDATE categories SET ${fields.join(', ')}, updated_at = clock_timestamp() WHERE id = $1 RETURNING *`,
+        params,
+        tenantId,
+      );
+      return res.rows[0];
+    } catch (err: any) {
+      if (err.code === '23505') {
+        throw new ConflictException('A category with that code already exists.');
+      }
+      throw err;
+    }
   }
 
   /**
    * Archives a category. Blocked if category contains active products.
    */
   async archiveCategory(id: string): Promise<any> {
+    const tenantId = this.getTenantId();
     const prodCountRes = await this.db.query(
       `SELECT COUNT(*)::int AS count FROM products WHERE category_id = $1 AND is_active = TRUE`,
       [id],
+      tenantId,
     );
     const count = prodCountRes.rows[0]?.count || 0;
     if (count > 0) {
@@ -770,6 +809,7 @@ export class ProductsService {
     const res = await this.db.query(
       `UPDATE categories SET is_active = FALSE, updated_at = clock_timestamp() WHERE id = $1 RETURNING *`,
       [id],
+      tenantId,
     );
     return { success: true, archived: res.rows[0] };
   }
