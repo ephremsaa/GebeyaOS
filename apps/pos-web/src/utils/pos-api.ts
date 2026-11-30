@@ -1125,14 +1125,24 @@ export const posApi = {
    * Creates a new category.
    */
   async createCategory(dto: { code: string; name_en: string; name_am?: string }): Promise<any> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = localStorage.getItem('gebeyaos_access_token');
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const rawBranchId = localStorage.getItem('gebeyaos_branch_id');
+    const bId = (!rawBranchId || rawBranchId.toUpperCase() === 'ALL' || rawBranchId === '00000000-0000-0000-0000-000000000001')
+      ? '01a19309-1d43-7444-b260-5b2ffac3e40c'
+      : rawBranchId;
+    headers['x-branch-id'] = bId;
+
     const res = await fetch(`${API_BASE}/products/categories`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(dto),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: 'Failed to create category' }));
-      throw new Error(err.message || 'Failed to create category');
+      const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+      throw new Error(msg || 'Failed to create category');
     }
     return await res.json();
   },
@@ -1141,14 +1151,24 @@ export const posApi = {
    * Updates an existing category (rename or code change).
    */
   async updateCategory(id: string, dto: { name_en?: string; name_am?: string; code?: string }): Promise<any> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = localStorage.getItem('gebeyaos_access_token');
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const rawBranchId = localStorage.getItem('gebeyaos_branch_id');
+    const bId = (!rawBranchId || rawBranchId.toUpperCase() === 'ALL' || rawBranchId === '00000000-0000-0000-0000-000000000001')
+      ? '01a19309-1d43-7444-b260-5b2ffac3e40c'
+      : rawBranchId;
+    headers['x-branch-id'] = bId;
+
     const res = await fetch(`${API_BASE}/products/categories/${id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(dto),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: 'Failed to update category' }));
-      throw new Error(err.message || 'Failed to update category');
+      const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+      throw new Error(msg || 'Failed to update category');
     }
     return await res.json();
   },
@@ -1157,12 +1177,23 @@ export const posApi = {
    * Archives a category.
    */
   async archiveCategory(id: string): Promise<any> {
+    const headers: Record<string, string> = {};
+    const token = localStorage.getItem('gebeyaos_access_token');
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const rawBranchId = localStorage.getItem('gebeyaos_branch_id');
+    const bId = (!rawBranchId || rawBranchId.toUpperCase() === 'ALL' || rawBranchId === '00000000-0000-0000-0000-000000000001')
+      ? '01a19309-1d43-7444-b260-5b2ffac3e40c'
+      : rawBranchId;
+    headers['x-branch-id'] = bId;
+
     const res = await fetch(`${API_BASE}/products/categories/${id}`, {
       method: 'DELETE',
+      headers,
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: 'Failed to archive category' }));
-      throw new Error(err.message || 'Failed to archive category');
+      const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+      throw new Error(msg || 'Failed to archive category');
     }
     return await res.json();
   },

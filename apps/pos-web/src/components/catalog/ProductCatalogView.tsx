@@ -197,9 +197,11 @@ export const ProductCatalogView: React.FC = () => {
 
   const fetchDropdowns = async () => {
     try {
+      const token = localStorage.getItem('gebeyaos_access_token');
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       const [catRes, uomRes] = await Promise.all([
-        fetch('/api/products/categories'),
-        fetch('/api/products/uoms'),
+        fetch('/api/products/categories', { headers }),
+        fetch('/api/products/uoms', { headers }),
       ]);
       if (catRes.ok) setCategories(await catRes.json());
       if (uomRes.ok) setUoms(await uomRes.json());
@@ -762,7 +764,11 @@ export const ProductCatalogView: React.FC = () => {
       setCatError(t('catalog.englishNameRequired'));
       return;
     }
-    const catCode = (newCatCode.trim() || newCatNameEn.trim().toUpperCase().replace(/[^A-Z0-9]/g, '-').slice(0, 16));
+    const catCode = (
+      newCatCode.trim() ||
+      newCatNameEn.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) ||
+      `CAT-${Date.now().toString().slice(-6)}`
+    );
     setCatSaving(true);
     try {
       const created = await posApi.createCategory({
