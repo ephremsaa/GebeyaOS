@@ -17,6 +17,7 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../auth/AuthContext';
 import { useBrand } from '../brand/BrandContext';
+import { isTabAllowedForUser } from '../utils/role-access';
 
 export type NavTabId =
   | 'dashboard'
@@ -59,7 +60,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   hasCriticalAlerts = false,
 }) => {
   const { t, language } = useI18n();
-  const { hasPermission, hasRole, logout, currentUser } = useAuth();
+  const { hasAnyPermission, hasRole, logout, currentUser } = useAuth();
   const brand = useBrand();
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -86,61 +87,49 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
       id: 'dashboard',
       label: language === 'am' ? 'ዳሽቦርድ' : 'Dashboard',
       icon: <LayoutDashboard size={21} strokeWidth={2} />,
-      allowed: hasRole('OWNER', 'BRANCH_MANAGER', 'HQ_ADMIN'),
+      allowed: isTabAllowedForUser('dashboard', currentUser, hasRole, hasAnyPermission),
     },
     {
       id: 'sales',
       label: t('common.salesTab'),
       icon: <ShoppingCart size={21} strokeWidth={2} />,
-      allowed:
-        hasPermission('pos:sale:create') ||
-        hasRole('CASHIER', 'BRANCH_MANAGER', 'OWNER'),
+      allowed: isTabAllowedForUser('sales', currentUser, hasRole, hasAnyPermission),
     },
     {
       id: 'items',
       label: t('common.itemsTab'),
       icon: <Tag size={21} strokeWidth={2} />,
-      allowed:
-        hasPermission('catalog:cost:view') ||
-        hasRole('STOREKEEPER', 'BRANCH_MANAGER', 'OWNER'),
+      allowed: isTabAllowedForUser('items', currentUser, hasRole, hasAnyPermission),
     },
     {
       id: 'stock',
       label: t('common.stockTab'),
       icon: <Archive size={21} strokeWidth={2} />,
-      allowed:
-        hasPermission('inventory:stock:view') ||
-        hasRole('STOREKEEPER', 'BRANCH_MANAGER', 'OWNER'),
+      allowed: isTabAllowedForUser('stock', currentUser, hasRole, hasAnyPermission),
     },
     {
       id: 'suppliers',
       label: t('common.suppliersTab'),
       icon: <Truck size={21} strokeWidth={2} />,
-      allowed:
-        hasPermission('purchasing:grn:receive') ||
-        hasRole('STOREKEEPER', 'BRANCH_MANAGER', 'OWNER'),
+      allowed: isTabAllowedForUser('suppliers', currentUser, hasRole, hasAnyPermission),
     },
     {
       id: 'reports',
       label: t('common.reportsTab'),
       icon: <BarChart3 size={21} strokeWidth={2} />,
-      allowed:
-        hasPermission('reports:branch:view') ||
-        hasRole('ACCOUNTANT', 'BRANCH_MANAGER', 'OWNER'),
+      allowed: isTabAllowedForUser('reports', currentUser, hasRole, hasAnyPermission),
     },
     {
       id: 'staff',
       label: t('common.staffTab'),
       icon: <Users size={21} strokeWidth={2} />,
-      allowed:
-        hasPermission('admin:users:manage') ||
-        hasRole('BRANCH_MANAGER', 'OWNER'),
+      allowed: isTabAllowedForUser('staff', currentUser, hasRole, hasAnyPermission),
     },
     {
       id: 'settings',
       label: t('common.settingsTab'),
       icon: <Settings size={21} strokeWidth={2} />,
-      allowed: hasRole('BRANCH_MANAGER', 'OWNER'),
+      allowed: isTabAllowedForUser('settings', currentUser, hasRole, hasAnyPermission),
     },
   ];
 

@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ShiftProvider } from './context/ShiftContext';
 import { TopBar } from './components/TopBar';
 import { NavigationRail, NavTabId } from './components/NavigationRail';
+import { defaultTabForRole, isTabAllowedForUser } from './utils/role-access';
 import { CommandPalette } from './components/CommandPalette';
 import { NotificationsDrawer } from './components/NotificationsDrawer';
 import { OnboardingHints } from './components/OnboardingHints';
@@ -67,18 +68,8 @@ function resolveHashTab(): NavTabId | null {
   return raw as NavTabId;
 }
 
-/** Default landing tab per role (after legacy redirect). */
-function defaultTabForRole(role: string | undefined): NavTabId {
-  switch (role) {
-    case 'CASHIER':      return 'sales';
-    case 'STOREKEEPER':  return 'items';
-    case 'ACCOUNTANT':   return 'reports';
-    default:             return 'dashboard'; // Manager, Owner, HQ_ADMIN
-  }
-}
-
 const MainApp: React.FC = () => {
-  const { isAuthenticated, isLocked, setupStatus, currentUser, lockSession } = useAuth();
+  const { isAuthenticated, isLocked, setupStatus, currentUser, lockSession, hasRole, hasAnyPermission } = useAuth();
 
   // ── Special route flags ──
   const [isPlatformRoute, setIsPlatformRoute] = useState<boolean>(
@@ -130,28 +121,38 @@ const MainApp: React.FC = () => {
   // ── Active page state ──
   const [activeTab, setActiveTabRaw] = useState<NavTabId>('sales');
 
-  /** Wrap setActiveTab so legacy ids are silently redirected. */
+  /** Wrap setActiveTab so legacy ids are silently redirected and unauthorized tabs fall back to role default. */
   const setActiveTab = (tab: NavTabId) => {
     const resolved = LEGACY_REDIRECT[tab] ?? tab;
-    setActiveTabRaw(resolved);
-    window.location.hash = resolved;
+    const target =
+      currentUser && !isTabAllowedForUser(resolved, currentUser, hasRole, hasAnyPermission)
+        ? defaultTabForRole(currentUser.role)
+        : resolved;
+    setActiveTabRaw(target);
+    window.location.hash = target;
   };
 
-  // Set initial tab from hash OR role, once user is known
+  // Set initial tab from hash OR role, and enforce role-based access whenever user/role changes
   useEffect(() => {
     const hashTab = resolveHashTab();
     if (hashTab) {
       const resolved = LEGACY_REDIRECT[hashTab] ?? hashTab;
-      setActiveTabRaw(resolved);
-      if (window.location.hash !== '#' + resolved) {
-        window.location.hash = resolved;
+      if (currentUser && !isTabAllowedForUser(resolved, currentUser, hasRole, hasAnyPermission)) {
+        const def = defaultTabForRole(currentUser.role);
+        setActiveTabRaw(def);
+        window.location.hash = def;
+      } else {
+        setActiveTabRaw(resolved);
+        if (window.location.hash !== '#' + resolved) {
+          window.location.hash = resolved;
+        }
       }
     } else if (currentUser?.role) {
       const def = defaultTabForRole(currentUser.role);
       setActiveTabRaw(def);
       window.location.hash = def;
     }
-  }, [currentUser?.role]);
+  }, [currentUser?.id, currentUser?.role, hasRole, hasAnyPermission]);
 
   // ── Global modals ──
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
@@ -291,31 +292,38 @@ const MainApp: React.FC = () => {
           hasCriticalAlerts={criticalCount > 0}
         />
 
-        <main className="flex-1 flex overflow-y-auto md:overflow-hidden bg-page pb-20 md:pb-0">
-          {/* HOME — Dashboard (Owner & Manager) */}
-          {activeTab === 'dashboard' && <DashboardView onNavigate={setActiveTab} />}
+        {(() => {
+          const effectiveTab = isTabAllowedForUser(activeTab, currentUser, hasRole, hasAnyPermission)
+            ? activeTab
+            : defaultTabForRole(currentUser?.role);
+          return (
+            <main className="flex-1 flex overflow-y-auto md:overflow-hidden bg-page pb-20 md:pb-0">
+              {/* HOME — Dashboard (Owner & Manager) */}
+              {effectiveTab === 'dashboard' && <DashboardView onNavigate={setActiveTab} />}
 
-          {/* PAGE 1 — Sales (checkout + day control strip) */}
-          {activeTab === 'sales' && <PosCheckout />}
+              {/* PAGE 1 — Sales (checkout + day control strip) */}
+              {effectiveTab === 'sales' && <PosCheckout />}
 
-          {/* PAGE 2 — Items (catalog: products + categories) */}
-          {activeTab === 'items' && <ProductCatalogView />}
+              {/* PAGE 2 — Items (catalog: products + categories) */}
+              {effectiveTab === 'items' && <ProductCatalogView />}
 
-          {/* PAGE 3 — Stock & Expiry */}
-          {activeTab === 'stock' && <StockAndExpiryView />}
+              {/* PAGE 3 — Stock & Expiry */}
+              {effectiveTab === 'stock' && <StockAndExpiryView />}
 
-          {/* PAGE 4 — Suppliers (Suppliers & Received Items) */}
-          {activeTab === 'suppliers' && <SuppliersView />}
+              {/* PAGE 4 — Suppliers (Suppliers & Received Items) */}
+              {effectiveTab === 'suppliers' && <SuppliersView />}
 
-          {/* PAGE 5 — Reports */}
-          {activeTab === 'reports' && <ReportsView />}
+              {/* PAGE 5 — Reports */}
+              {effectiveTab === 'reports' && <ReportsView />}
 
-          {/* PAGE 6 — Staff */}
-          {activeTab === 'staff' && <UserManagementView />}
+              {/* PAGE 6 — Staff */}
+              {effectiveTab === 'staff' && <UserManagementView />}
 
-          {/* PAGE 7 — Settings (absorbs Backup + Sync in Step 7) */}
-          {activeTab === 'settings' && <SettingsView />}
-        </main>
+              {/* PAGE 7 — Settings (absorbs Backup + Sync in Step 7) */}
+              {effectiveTab === 'settings' && <SettingsView />}
+            </main>
+          );
+        })()}
 
         {/* Terminal lock overlay */}
         {isLocked && (
