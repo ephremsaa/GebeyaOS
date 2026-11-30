@@ -717,9 +717,18 @@ export class AuthService {
   }
 
   /**
-   * 4a. Get Active Cashiers for Terminal Lock Screen Selection
+   * 4a. Get Active Staff for Terminal Lock Screen & PIN Login Selection
    */
   async getCashiers(branchId?: string, tenantId?: string): Promise<CashierSummary[]> {
+    const isUuid = (val?: string) =>
+      Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+
+    const effectiveTenantId = isUuid(tenantId) ? tenantId : undefined;
+    const effectiveBranchId =
+      isUuid(branchId) && branchId !== '00000000-0000-0000-0000-000000000001'
+        ? branchId
+        : undefined;
+
     let query = `
       SELECT u.id, u.username, u.full_name, u.phone, r.name as role_name,
              u.default_branch_id, u.pin_locked_until
@@ -727,25 +736,20 @@ export class AuthService {
       JOIN roles r ON r.id = u.role_id
       LEFT JOIN user_branch_assignments uba ON uba.user_id = u.id
       WHERE u.is_active = TRUE AND u.pin_hash IS NOT NULL
-        AND (r.name IN ('CASHIER', 'BRANCH_MANAGER', 'OWNER')
-             OR EXISTS (
-               SELECT 1 FROM role_permissions rp
-               WHERE rp.role_id = r.id AND rp.permission_id IN ('pos:shift:open', 'pos:sale:create')
-             ))
     `;
     const params: any[] = [];
-    if (branchId) {
-      params.push(branchId);
+    if (effectiveBranchId) {
+      params.push(effectiveBranchId);
       query += ` AND (u.default_branch_id = $${params.length} OR uba.branch_id = $${params.length})`;
     }
-    if (tenantId) {
-      params.push(tenantId);
+    if (effectiveTenantId) {
+      params.push(effectiveTenantId);
       query += ` AND u.tenant_id = $${params.length}`;
     }
 
     query += ` GROUP BY u.id, u.username, u.full_name, u.phone, r.name, u.default_branch_id, u.pin_locked_until ORDER BY u.full_name ASC`;
 
-    const res = await this.db.query(query, params, tenantId || undefined);
+    const res = await this.db.query(query, params, effectiveTenantId || undefined);
 
     const now = Date.now();
     return res.rows.map((row: any) => {

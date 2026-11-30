@@ -707,11 +707,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Get active cashiers for lock screen
   const getCashiers = async (branchId?: string): Promise<CashierSummary[]> => {
     try {
-      const targetBranch = branchId || currentUser?.branchId || terminalConfig?.branchId;
-      const url = targetBranch
-        ? `${API_BASE}/auth/cashiers?branchId=${encodeURIComponent(targetBranch)}`
-        : `${API_BASE}/auth/cashiers`;
-      const res = await fetch(url);
+      const params = new URLSearchParams();
+      if (branchId && branchId.toUpperCase() !== 'ALL' && branchId !== '00000000-0000-0000-0000-000000000001') {
+        params.set('branchId', branchId);
+      }
+      if (currentUser?.tenantId) {
+        params.set('tenantId', currentUser.tenantId);
+      }
+      const qs = params.toString();
+      const url = qs ? `${API_BASE}/auth/cashiers?${qs}` : `${API_BASE}/auth/cashiers`;
+      const token = localStorage.getItem('gebeyaos_access_token');
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(url, { headers });
       if (res.ok) {
         return res.json();
       }

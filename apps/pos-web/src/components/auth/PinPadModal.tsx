@@ -46,6 +46,7 @@ export const PinPadModal: React.FC<PinPadModalProps> = ({
   const [cashiers, setCashiers] = useState<CashierSummary[]>([]);
   const [cashierSearch, setCashierSearch] = useState('');
   const [selectedCashier, setSelectedCashier] = useState<CashierSummary | null>(null);
+  const [showMobilePicker, setShowMobilePicker] = useState(false);
 
   // PIN state
   const [pin, setPin] = useState<string>('');
@@ -242,20 +243,16 @@ export const PinPadModal: React.FC<PinPadModalProps> = ({
           : 'bg-black/60 backdrop-blur-xs'
       }`}
     >
-      <div className="w-full max-w-2xl bg-surface border border-border-subtle rounded-3xl shadow-modal overflow-hidden flex flex-col md:flex-row">
-        {/* LEFT COLUMN: Cashier Avatar Selection (Hidden on pure lock screen if user already bound) */}
-        <div
-          className={`w-full md:w-72 bg-surface-2 p-5 border-b md:border-b-0 md:border-r border-border-subtle flex flex-col gap-3 ${
-            isLockScreen && currentUser ? 'hidden md:flex' : ''
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">
+      <div className="w-full max-w-2xl max-h-[94dvh] overflow-y-auto bg-surface border border-border-subtle rounded-3xl shadow-modal flex flex-col md:flex-row">
+        {/* LEFT COLUMN (Desktop): Staff Avatar Selection */}
+        <div className="hidden md:flex w-72 shrink-0 bg-surface-2 p-5 border-r border-border-subtle flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted truncate">
               {t('cashierAvatarSelect')}
             </h3>
-            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {t('common.offline')}
+              {cashiers.length}
             </span>
           </div>
 
@@ -275,10 +272,10 @@ export const PinPadModal: React.FC<PinPadModalProps> = ({
           </div>
 
           {/* Cashiers List */}
-          <div className="flex-1 overflow-y-auto max-h-64 md:max-h-80 flex flex-col gap-1.5 pr-1">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden max-h-80 flex flex-col gap-1.5 pr-1">
             {filteredCashiers.length === 0 ? (
               <div className="text-center py-6 text-xs text-text-dim">
-                {language === 'am' ? 'ምንም ገንዘብ ተቀባይ አልተገኘም' : 'No cashiers found'}
+                {language === 'am' ? 'ምንም ሰራተኛ አልተገኘም' : 'No staff found'}
               </div>
             ) : (
               filteredCashiers.map((cashier) => {
@@ -299,15 +296,15 @@ export const PinPadModal: React.FC<PinPadModalProps> = ({
                       setPin('');
                       setError(null);
                     }}
-                    className={`p-3 rounded-2xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer min-w-0 ${
                       isSelected
                         ? 'bg-primary-soft/40 border-primary shadow-soft'
                         : 'bg-surface hover:bg-surface-2 border-border-subtle'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-sm shadow-xs ${
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shadow-xs shrink-0 ${
                           isSelected
                             ? 'bg-primary text-white'
                             : 'bg-surface-2 text-text-muted border border-border-subtle'
@@ -315,17 +312,17 @@ export const PinPadModal: React.FC<PinPadModalProps> = ({
                       >
                         {initials}
                       </div>
-                      <div className="flex flex-col">
-                        <span className="text-xs font-bold text-text-main leading-snug">
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-bold text-text-main leading-snug truncate">
                           {cashier.fullName}
                         </span>
-                        <span className="text-[11px] text-text-muted font-mono">
+                        <span className="text-[11px] text-text-muted font-mono truncate">
                           @{cashier.username}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-end gap-1">
+                    <div className="flex flex-col items-end gap-1 shrink-0">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-2 text-text-muted border border-border-subtle">
                         {cashier.role}
                       </span>
@@ -340,6 +337,118 @@ export const PinPadModal: React.FC<PinPadModalProps> = ({
               })
             )}
           </div>
+        </div>
+
+        {/* MOBILE TOP BAR: Select Who Logs In */}
+        <div className="md:hidden bg-surface-2 p-3.5 border-b border-border-subtle flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center font-bold text-xs shrink-0">
+                {selectedCashier
+                  ? selectedCashier.fullName
+                      .split(' ')
+                      .map((p) => p[0])
+                      .slice(0, 2)
+                      .join('')
+                      .toUpperCase()
+                  : '?'}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                  {language === 'am' ? 'የሚገባው ሰራተኛ' : 'Login As'}
+                </div>
+                <div className="text-xs font-bold text-text-main truncate">
+                  {selectedCashier
+                    ? `${selectedCashier.fullName} (${selectedCashier.role})`
+                    : language === 'am'
+                    ? 'ሰራተኛ ይምረጡ'
+                    : 'Select Staff Member'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMobilePicker((prev) => !prev)}
+              className="px-3 py-1.5 rounded-xl bg-surface border border-border-subtle text-xs font-bold text-primary shrink-0 cursor-pointer"
+            >
+              {showMobilePicker
+                ? language === 'am'
+                  ? 'ዝጋ'
+                  : 'Done'
+                : language === 'am'
+                ? `ቀይር (${cashiers.length})`
+                : `Select (${cashiers.length})`}
+            </button>
+          </div>
+
+          {showMobilePicker && (
+            <div className="flex flex-col gap-2 pt-1">
+              <div className="relative">
+                <Search
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim"
+                />
+                <input
+                  type="text"
+                  placeholder={t('searchCashier')}
+                  value={cashierSearch}
+                  onChange={(e) => setCashierSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface border border-border-subtle text-xs text-text-main focus:outline-hidden focus:border-primary"
+                />
+              </div>
+              <div className="max-h-48 overflow-y-auto flex flex-col gap-1.5">
+                {filteredCashiers.length === 0 ? (
+                  <div className="text-center py-4 text-xs text-text-dim">
+                    {language === 'am' ? 'ምንም ሰራተኛ አልተገኘም' : 'No staff found'}
+                  </div>
+                ) : (
+                  filteredCashiers.map((cashier) => {
+                    const isSelected = selectedCashier?.id === cashier.id;
+                    const initials = cashier.fullName
+                      .split(' ')
+                      .map((p) => p[0])
+                      .slice(0, 2)
+                      .join('')
+                      .toUpperCase();
+                    return (
+                      <button
+                        key={cashier.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCashier(cashier);
+                          setPin('');
+                          setError(null);
+                          setShowMobilePicker(false);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                          isSelected
+                            ? 'bg-primary-soft/40 border-primary'
+                            : 'bg-surface border-border-subtle'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
+                              isSelected ? 'bg-primary text-white' : 'bg-surface-2 text-text-muted'
+                            }`}
+                          >
+                            {initials}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-text-main truncate">{cashier.fullName}</div>
+                            <div className="text-[10px] text-text-muted font-mono truncate">@{cashier.username}</div>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-2 text-text-muted border border-border-subtle shrink-0">
+                          {cashier.role}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* RIGHT COLUMN: Touch Number Pad & PIN Dots */}
