@@ -275,7 +275,7 @@ const MainApp: React.FC = () => {
 
   // ── Authenticated POS application ──
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden font-sans bg-page text-text-main">
+    <div className="flex flex-col h-[100dvh] w-screen overflow-hidden font-sans bg-page text-text-main">
       {/* Top bar */}
       <TopBar
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}

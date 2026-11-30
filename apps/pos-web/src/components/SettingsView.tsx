@@ -503,7 +503,7 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-page p-4 sm:p-6 overflow-hidden select-none text-text-main">
+    <div className="flex-1 flex flex-col min-h-0 md:h-full bg-page p-4 sm:p-6 overflow-y-auto md:overflow-hidden select-none text-text-main">
       {/* ─── Header ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 shrink-0">
         <div>

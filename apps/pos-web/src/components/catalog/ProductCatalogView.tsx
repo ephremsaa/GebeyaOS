@@ -1773,7 +1773,7 @@ export const ProductCatalogView: React.FC = () => {
 
       {/* View 2: Categories Section on the same page */}
       {activeViewTab === 'categories' && (
-        <div className="flex-1 flex flex-col gap-4 overflow-hidden">
+        <div className="flex-1 flex flex-col gap-4 md:overflow-hidden">
           {/* Alerts */}
           {catError && (
             <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 text-xs flex items-center gap-2 animate-in fade-in">

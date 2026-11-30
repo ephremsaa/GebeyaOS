@@ -214,6 +214,7 @@ export const UserManagementView: React.FC = () => {
   const [addModalError, setAddModalError] = useState<string | null>(null);
   const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editModalError, setEditModalError] = useState<string | null>(null);
   const [isResetPassModalOpen, setIsResetPassModalOpen] = useState(false);
   const [isResetPinModalOpen, setIsResetPinModalOpen] = useState(false);
   const [isCreateRoleModalOpen, setIsCreateRoleModalOpen] = useState(false);
@@ -501,6 +502,7 @@ export const UserManagementView: React.FC = () => {
 
   // Open edit modal
   const handleOpenEditModal = (user: StaffUser) => {
+    setEditModalError(null);
     setEditUserId(user.id);
     setEditFullName(user.fullName);
     setEditPhone(user.phone);
@@ -514,6 +516,7 @@ export const UserManagementView: React.FC = () => {
     e.preventDefault();
     if (!editUserId) return;
     setErrorMsg(null);
+    setEditModalError(null);
     setIsSubmittingEdit(true);
 
     try {
@@ -534,7 +537,8 @@ export const UserManagementView: React.FC = () => {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to update user');
+        const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+        throw new Error(msg || 'Failed to update user');
       }
 
       setUsers((prev) =>
@@ -569,7 +573,9 @@ export const UserManagementView: React.FC = () => {
       setSuccessMsg(t('staff.staffUpdatedSuccess'));
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to update staff user');
+      const msg = err.message || 'Failed to update staff user';
+      setEditModalError(msg);
+      setErrorMsg(msg);
     } finally {
       setIsSubmittingEdit(false);
     }
@@ -959,7 +965,7 @@ export const UserManagementView: React.FC = () => {
   };
 
   return (
-    <div className="page-container select-none min-h-full md:h-full flex flex-col md:overflow-hidden relative p-4 sm:p-6 bg-page">
+    <div className="page-container select-none w-full min-h-full md:h-full flex flex-col md:overflow-hidden relative p-4 pb-24 sm:p-6 md:pb-6 bg-page">
       {/* ─── 1. Header Toolbar ─── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-border-subtle shrink-0">
         <div>
@@ -2292,10 +2298,10 @@ export const UserManagementView: React.FC = () => {
       {/* ─── 6. EDIT STAFF MODAL ─── */}
       {isEditModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={(e) => e.target === e.currentTarget && setIsEditModalOpen(false)}
         >
-          <div className="bg-surface border border-border-subtle rounded-3xl w-full max-w-md p-6 shadow-modal">
+          <div className="bg-surface border border-border-subtle rounded-3xl w-full max-w-md p-4 sm:p-6 shadow-modal max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
               <div>
                 <h2 className="text-base font-bold text-text-main flex items-center gap-2">
@@ -2314,6 +2320,13 @@ export const UserManagementView: React.FC = () => {
                 <X size={18} />
               </button>
             </div>
+
+            {editModalError && (
+              <div className="mt-3 flex items-center gap-2 text-xs py-2.5 px-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                <AlertOctagon size={15} className="text-rose-500 shrink-0" />
+                <span className="font-semibold">{editModalError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleUpdateUser} className="flex flex-col gap-3.5 mt-4">
               <div>

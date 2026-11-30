@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
-import { Camera, X, Flashlight, AlertCircle, Keyboard } from 'lucide-react';
+import { BarcodeFormat, DecodeHintType } from '@zxing/library';
+import { Camera, X, Flashlight, AlertCircle, Keyboard, ZoomIn } from 'lucide-react';
 
 interface CameraBarcodeScannerProps {
   isOpen: boolean;
@@ -25,6 +26,8 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [hasTorch, setHasTorch] = useState(false);
+  const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
+  const [zoom, setZoom] = useState<number>(1);
   const [manualCode, setManualCode] = useState('');
 
   useEffect(() => {
@@ -32,12 +35,50 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
 
     let cancelled = false;
     let handled = false;
-    const reader = new BrowserMultiFormatReader();
+    let nativeDetectorTimer: number | null = null;
+
+    const hints = new Map();
+    hints.set(DecodeHintType.TRY_HARDER, true);
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+      BarcodeFormat.EAN_13,
+      BarcodeFormat.EAN_8,
+      BarcodeFormat.UPC_A,
+      BarcodeFormat.UPC_E,
+      BarcodeFormat.CODE_128,
+      BarcodeFormat.CODE_39,
+      BarcodeFormat.ITF,
+      BarcodeFormat.QR_CODE,
+    ]);
+    const reader = new BrowserMultiFormatReader(hints, {
+      delayBetweenScanAttempts: 120,
+      delayBetweenScanSuccess: 300,
+    });
+
+    const handleCode = (rawCode: string) => {
+      if (cancelled || handled) return;
+      const code = rawCode.trim();
+      if (!code) return;
+      handled = true;
+      if (nativeDetectorTimer !== null) {
+        window.clearInterval(nativeDetectorTimer);
+        nativeDetectorTimer = null;
+      }
+      try {
+        navigator.vibrate?.([60]);
+      } catch {}
+      try {
+        controlsRef.current?.stop();
+      } catch {}
+      onDetectedRef.current(code);
+      onCloseRef.current();
+    };
 
     const startScanner = async () => {
       setError(null);
       setTorchOn(false);
       setHasTorch(false);
+      setZoomRange(null);
+      setZoom(1);
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setError('Camera access requires HTTPS or a supported mobile browser.');
@@ -58,16 +99,8 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
           },
           videoRef.current,
           (result) => {
-            if (cancelled || handled || !result) return;
-            const code = result.getText()?.trim();
-            if (code) {
-              handled = true;
-              try {
-                navigator.vibrate?.([60]);
-              } catch {}
-              controlsRef.current?.stop();
-              onDetectedRef.current(code);
-              onCloseRef.current();
+            if (result) {
+              handleCode(result.getText() || '');
             }
           },
         );
@@ -78,7 +111,7 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
         }
         controlsRef.current = controls;
 
-        // Check torch capability on active stream
+        // Enable continuous autofocus, torch, and zoom capabilities if supported
         try {
           const stream = videoRef.current?.srcObject as MediaStream | null;
           const track = stream?.getVideoTracks()?.[0];
@@ -86,7 +119,37 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
           if (caps?.torch) {
             setHasTorch(true);
           }
+          if (track && Array.isArray(caps?.focusMode) && caps.focusMode.includes('continuous')) {
+            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as any] }).catch(() => {});
+          }
+          if (caps?.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+            setZoomRange({
+              min: caps.zoom.min,
+              max: Math.min(caps.zoom.max, 4),
+              step: caps.zoom.step || 0.1,
+            });
+            setZoom(caps.zoom.min);
+          }
         } catch {}
+
+        // Parallel native BarcodeDetector (much faster on Android Chrome)
+        if ('BarcodeDetector' in window) {
+          try {
+            const NativeDetector = (window as any).BarcodeDetector;
+            const detector = new NativeDetector({
+              formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'],
+            });
+            nativeDetectorTimer = window.setInterval(async () => {
+              if (cancelled || handled || !videoRef.current || videoRef.current.readyState < 2) return;
+              try {
+                const barcodes = await detector.detect(videoRef.current);
+                if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                  handleCode(barcodes[0].rawValue);
+                }
+              } catch {}
+            }, 150);
+          } catch {}
+        }
       } catch (err: any) {
         if (cancelled) return;
         setError(
@@ -101,6 +164,9 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
 
     return () => {
       cancelled = true;
+      if (nativeDetectorTimer !== null) {
+        window.clearInterval(nativeDetectorTimer);
+      }
       try {
         controlsRef.current?.stop();
         controlsRef.current = null;
@@ -111,6 +177,16 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
       } catch {}
     };
   }, [isOpen]);
+
+  const handleZoomChange = async (nextZoom: number) => {
+    setZoom(nextZoom);
+    const stream = videoRef.current?.srcObject as MediaStream | null;
+    const track = stream?.getVideoTracks()?.[0];
+    if (!track) return;
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: nextZoom } as any] });
+    } catch {}
+  };
 
   const toggleTorch = async () => {
     const stream = videoRef.current?.srcObject as MediaStream | null;
@@ -191,6 +267,24 @@ export const CameraBarcodeScanner: React.FC<CameraBarcodeScannerProps> = ({
             </div>
           )}
         </div>
+
+        {/* Zoom control if supported */}
+        {zoomRange && !error && (
+          <div className="px-4 py-2 bg-surface-2 border-t border-border-subtle flex items-center gap-2.5">
+            <ZoomIn size={14} className="text-text-muted shrink-0" />
+            <input
+              type="range"
+              min={zoomRange.min}
+              max={zoomRange.max}
+              step={zoomRange.step}
+              value={zoom}
+              onChange={(e) => handleZoomChange(Number(e.target.value))}
+              className="w-full accent-primary cursor-pointer"
+              aria-label="Camera zoom"
+            />
+            <span className="text-[11px] font-mono text-text-muted w-9 text-right">{zoom.toFixed(1)}x</span>
+          </div>
+        )}
 
         {/* Fallback / Quick Manual Entry */}
         <form

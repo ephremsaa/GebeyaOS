@@ -298,7 +298,13 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
     setFormError(null);
     setFormSuccess(null);
     setShowInlineCatAdd(false);
-  }, [isOpen, product, categoriesList]);
+  }, [isOpen, product]);
+
+  useEffect(() => {
+    if (isOpen && !product && !categoryId && categoriesList.length > 0) {
+      setCategoryId(categoriesList[0].id);
+    }
+  }, [isOpen, product, categoryId, categoriesList]);
 
   // Debounced Barcode Duplicate Check
   useEffect(() => {
@@ -442,10 +448,12 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
       };
 
       let resultProduct: any;
+      const token = localStorage.getItem('gebeyaos_access_token');
+      const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
       if (isEdit && product?.id) {
         const res = await posApi.updateProduct(product.id, payload);
-        resultProduct = res.product;
+        resultProduct = (res as any)?.product || res;
 
         if (Number(product.base_price) !== finalSellingPrice && priceChangeReason) {
           await posApi.updatePrice(product.id, {
@@ -456,21 +464,6 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
         }
       } else {
         resultProduct = await posApi.createProduct(payload);
-
-        if (barcode.trim()) {
-          try {
-            await fetch(`/api/products/${resultProduct.id}/barcodes`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                barcode: barcode.trim(),
-                barcode_type: barcode.length === 13 ? 'EAN13' : 'CODE128',
-                pack_multiplier: Number(packMultiplier) || 1.0,
-                is_primary: true,
-              }),
-            });
-          } catch { }
-        }
       }
 
       // Photo upload
@@ -480,6 +473,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
           photoFormData.append('photo', photoFile);
           await fetch(`/api/media/products/${resultProduct.id}/photo`, {
             method: 'POST',
+            headers: authHeaders,
             body: photoFormData,
           });
         } catch (err) {
@@ -489,6 +483,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
         try {
           await fetch(`/api/media/products/${product.id}/photo`, {
             method: 'DELETE',
+            headers: authHeaders,
           });
         } catch { }
       }
@@ -551,10 +546,10 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
         onClick={onClose}
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-2xl bg-surface shadow-2xl flex flex-col border-l border-border-subtle animate-in slide-in-from-right duration-250">
+      <div className="fixed inset-y-0 right-0 max-w-full flex pl-0 sm:pl-10">
+        <div className="w-screen max-w-2xl h-[100dvh] bg-surface shadow-2xl flex flex-col sm:border-l border-border-subtle animate-in slide-in-from-right duration-250">
           {/* Header */}
-          <div className="px-6 py-4 border-b border-border-subtle bg-surface-2 flex items-center justify-between">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border-subtle bg-surface-2 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-primary text-white flex items-center justify-center font-bold shadow-md shadow-primary/25">
                 <Package size={20} />
@@ -1095,12 +1090,18 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
           </div>
 
           {/* Footer Action Bar: Save & Save and Add Another */}
-          <div className="px-6 py-4 border-t border-border-subtle bg-surface-2 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+          {formError && (
+            <div className="px-4 sm:px-6 py-2.5 bg-rose-500/10 border-t border-rose-500/30 text-rose-500 text-xs flex items-center gap-2 shrink-0">
+              <AlertTriangle size={15} className="shrink-0" />
+              <span className="font-semibold">{formError}</span>
+            </div>
+          )}
+          <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-border-subtle bg-surface-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 justify-between sm:justify-start">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl bg-surface hover:bg-surface-2 border border-border-subtle text-xs font-bold text-text-main transition-colors"
+                className="px-4 py-2.5 rounded-xl bg-surface hover:bg-surface-2 border border-border-subtle text-xs font-bold text-text-main transition-colors cursor-pointer"
               >
                 {isAm ? 'ተመለስ' : 'Cancel'}
               </button>
@@ -1119,13 +1120,13 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
               {!isEdit && (
                 <button
                   type="button"
                   disabled={saving || duplicateWarning?.exists}
                   onClick={() => handleSave(true)}
-                  className="px-4 py-2.5 rounded-xl border border-primary text-primary hover:bg-primary/10 text-xs font-bold transition-colors disabled:opacity-50"
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-primary text-primary hover:bg-primary/10 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {isAm ? 'መዝግብ እና ሌላ ጨምር' : 'Save & Add Another'}
                 </button>
@@ -1135,7 +1136,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                 type="button"
                 disabled={saving || duplicateWarning?.exists}
                 onClick={() => handleSave(false)}
-                className="btn-primary px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md disabled:opacity-50"
+                className="flex-1 sm:flex-none btn-primary px-6 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-md disabled:opacity-50 cursor-pointer"
               >
                 {saving ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
                 {saving
