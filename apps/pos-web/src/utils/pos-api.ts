@@ -1445,7 +1445,10 @@ export const posApi = {
    */
   async getSuppliers(): Promise<any[]> {
     try {
-      const res = await fetch(`${API_BASE}/purchasing/suppliers`);
+      const headers: Record<string, string> = {};
+      const token = localStorage.getItem('gebeyaos_access_token');
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(`${API_BASE}/purchasing/suppliers`, { headers });
       if (res.ok) return await res.json();
     } catch (e) {
       console.warn('Failed to fetch suppliers', e);
@@ -1457,14 +1460,23 @@ export const posApi = {
    * Registers a new supplier.
    */
   async createSupplier(dto: any): Promise<any> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = localStorage.getItem('gebeyaos_access_token');
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const rawBranchId = localStorage.getItem('gebeyaos_branch_id');
+    if (rawBranchId && rawBranchId.toUpperCase() !== 'ALL' && rawBranchId !== '00000000-0000-0000-0000-000000000001') {
+      headers['x-branch-id'] = rawBranchId;
+    }
+
     const res = await fetch(`${API_BASE}/purchasing/suppliers`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(dto),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: 'Failed to create supplier' }));
-      throw new Error(err.message || 'Failed to create supplier');
+      const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+      throw new Error(msg || 'Failed to create supplier');
     }
     return await res.json();
   },

@@ -4,8 +4,10 @@ import {
   NotFoundException,
   ConflictException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { DatabaseService } from '../../common/database/database.service';
+import { TenantContextService } from '../../common/tenant/tenant-context.service';
 import { InventoryService } from '../inventory/inventory.service';
 import {
   calculateAVCO,
@@ -34,37 +36,56 @@ export class PurchasingService {
   constructor(
     private readonly db: DatabaseService,
     private readonly inventoryService: InventoryService,
+    @Optional() private readonly tenantContext?: TenantContextService,
   ) {}
+
+  private getTenantId(): string {
+    return this.tenantContext?.getTenantId() || '01900000-0000-7000-8000-000000000001';
+  }
 
   /**
    * Registers a new supplier in the system.
    */
   async createSupplier(dto: CreateSupplierDto): Promise<Supplier> {
+    const tenantId = this.getTenantId();
+    const code = dto.code.trim().toUpperCase().slice(0, 32);
+
     const existing = await this.db.query(
-      `SELECT id FROM suppliers WHERE code = $1`,
-      [dto.code.trim().toUpperCase()],
+      `SELECT id FROM suppliers WHERE tenant_id = $1 AND code = $2`,
+      [tenantId, code],
+      tenantId,
     );
     if (existing.rows.length > 0) {
-      throw new ConflictException(`Supplier with code ${dto.code} already exists`);
+      throw new ConflictException(`Supplier with code ${code} already exists`);
     }
 
-    const res = await this.db.query<any>(
-      `INSERT INTO suppliers (
-         code, name, tin_number, vat_number, contact_person, phone, email, address, payment_terms_days
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING *`,
-      [
-        dto.code.trim().toUpperCase(),
-        dto.name,
-        dto.tinNumber || null,
-        dto.vatNumber || null,
-        dto.contactPerson || null,
-        dto.phone,
-        dto.email || null,
-        dto.address || null,
-        dto.paymentTermsDays || 0,
-      ],
-    );
+    let res: any;
+    try {
+      res = await this.db.query<any>(
+        `INSERT INTO suppliers (
+           code, name, tin_number, vat_number, contact_person, phone, email, address, payment_terms_days, tenant_id
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING *`,
+        [
+          code,
+          dto.name.trim(),
+          dto.tinNumber?.trim() || null,
+          dto.vatNumber?.trim() || null,
+          dto.contactPerson?.trim() || null,
+          dto.phone.trim(),
+          dto.email?.trim() || null,
+          dto.address?.trim() || null,
+          dto.paymentTermsDays || 0,
+          tenantId,
+        ],
+        tenantId,
+      );
+    } catch (err: any) {
+      if (err.code === '23505') {
+        throw new ConflictException(`Supplier with code ${code} already exists`);
+      }
+      throw err;
+    }
 
     const r = res.rows[0];
     return {
@@ -88,8 +109,11 @@ export class PurchasingService {
    * Retrieves all suppliers.
    */
   async getSuppliers(activeOnly = true): Promise<Supplier[]> {
+    const tenantId = this.getTenantId();
     const res = await this.db.query<any>(
       `SELECT * FROM suppliers ${activeOnly ? 'WHERE is_active = TRUE' : ''} ORDER BY name ASC`,
+      [],
+      tenantId,
     );
 
     return res.rows.map((r: any) => ({
